@@ -2,7 +2,7 @@ services:
   helpdesk:
     build: .
     ports:
-      - "127.0.0.1:8000:8000"   # só acessível pelo próprio computador
+      - "127.0.0.1:8000:8000"
     env_file:
       - path: .env
         required: false
@@ -18,5 +18,25 @@ services:
     cap_drop:
       - ALL
 
+  usuarios:
+    build: ./servicos/usuarios
+    ports:
+      - "127.0.0.1:8001:8000"   # TEMPORARIO: so para testar, sai quando o gateway existir
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DADOS_EXEMPLO: ${DADOS_EXEMPLO:-1}
+    volumes:
+      - dados_usuarios:/dados
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
   dados:
+  dados_usuarios:
