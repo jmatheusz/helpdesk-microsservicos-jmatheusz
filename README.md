@@ -1,155 +1,145 @@
-# HelpDesk TI · versão monolítica
+# HelpDesk TI em microsserviços
 
-Sistema de chamados de TI (no estilo de um GLPI simplificado), feito em **Python + FastAPI**.
-É a aplicação base da atividade de **Arquitetura de Software**: hoje ela é um **monólito**;
-a missão de cada aluno é transformá-la em **microsserviços** (veja [DESAFIO.md](DESAFIO.md)).
+> **Vídeo de demonstração:** COLE-AQUI-O-LINK-DO-VIDEO
 
-## Telas do sistema
+Sistema de chamados de TI. Este repositório é a versão em **microsserviços** do HelpDesk, que antes era um monólito (uma aplicação, um banco, uma implantação). Trabalho da disciplina de Arquitetura de Software (Prof. Filipe Cavalcante), conforme o [DESAFIO.md](DESAFIO.md).
 
-![Demonstração: entrar, abrir, atribuir, resolver e fechar um chamado](docs/demo.gif)
-
-| Login | Painel do técnico | Chamado resolvido |
-|---|---|---|
-| ![Login](docs/01-login.png) | ![Painel](docs/02-painel.png) | ![Chamado resolvido](docs/03-chamado-resolvido.png) |
-
-## O que o sistema faz
-
-- **Login** com e-mail e senha; cada pessoa vê e faz só o que o seu perfil permite.
-- Cadastra **usuários** e **equipamentos** (inventário de TI).
-- **Abre chamados** com prioridade e calcula o prazo de atendimento (SLA): crítica 4 h, alta 8 h, média 24 h, baixa 72 h.
-- **Atribui** chamados a técnicos, controla o **status** e aceita **comentários**.
-- Registra **notificações** quando um chamado é aberto, atribuído ou resolvido.
-- Mostra um **painel** com totais por status e chamados atrasados.
-
-### Perfis e permissões
-
-| Ação | Solicitante | Técnico | Administrador |
-|---|:-:|:-:|:-:|
-| Abrir chamado | ✅ | ✅ | ✅ |
-| Ver chamados | só os seus | todos | todos |
-| Comentar | nos seus | todos | todos |
-| Atribuir e resolver | ❌ | ✅ | ✅ |
-| Fechar ou reabrir um chamado resolvido | os seus | ✅ | ✅ |
-| Cadastrar equipamentos | ❌ | ✅ | ✅ |
-| Cadastrar usuários | ❌ | ❌ | ✅ |
-
-## Como rodar
-
-**Com Docker**
-
-```bash
-docker compose up --build
-```
-
-**Sem Docker** (Python 3.11 ou mais novo)
-
-```bash
-pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
-```
-
-Depois abra:
-
-- Tela do HelpDesk: http://localhost:8000
-- Documentação da API (Swagger): http://localhost:8000/docs (clique em **Authorize** e cole o token do login)
-
-### Contas de acesso
-
-Não é preciso criar conta: o sistema já começa com estes usuários.
-Todos usam a senha **`Helpdesk2026`**.
-
-| E-mail | Perfil | O que pode fazer |
-|---|---|---|
-| `admin@empresa.com` | Administrador | Tudo, inclusive cadastrar usuários |
-| `carla@empresa.com` | Técnica | Ver todos os chamados, atribuir, resolver e cadastrar equipamentos |
-| `diego@empresa.com` | Técnico | O mesmo que a Carla |
-| `ana@empresa.com` | Solicitante | Abrir chamados e ver só os próprios |
-| `bruno@empresa.com` | Solicitante | O mesmo que a Ana |
-
-Dicas:
-
-- Para testar o fluxo completo (abrir, atribuir, resolver e fechar), entre como **Carla**.
-- Para testar as permissões, entre como **Ana**: ela não vê os chamados do Bruno.
-- Para trocar a senha de todas as contas, defina `SENHA_EXEMPLO` no arquivo `.env`.
-- As contas só são criadas quando o sistema sobe com `DADOS_EXEMPLO=1` (o padrão), e só na primeira vez, com o banco vazio.
-
-> Estas contas têm senha conhecida e servem só para aula. Em produção, use `DADOS_EXEMPLO=0`.
-
-### Configuração
-
-Copie `.env.example` para `.env` e ajuste. O principal é o `JWT_SEGREDO`, que assina os logins.
-O arquivo `.env` nunca deve ir para o GitHub (ele já está no `.gitignore`).
-
-## Testes
-
-```bash
-pytest -q
-```
-
-São 36 testes, incluindo **testes de segurança** (`tests/test_seguranca.py`): login, token falso ou vencido,
-bloqueio de tentativas, permissões por perfil, campos extras e limites de tamanho.
-A cada envio ao GitHub, os testes rodam sozinhos e o `pip-audit` confere se alguma dependência tem falha conhecida.
-
-## Segurança
-
-Veja o que está protegido e o que fazer antes de usar em produção em [SECURITY.md](SECURITY.md).
-
-## Arquitetura atual (monólito)
-
-Uma aplicação, um banco e uma implantação. O código é dividido em **módulos**, e cada módulo
-só usa a **porta pública** do outro (o arquivo `servico.py`).
+## Arquitetura
 
 ```mermaid
 flowchart TB
-    Tela[Tela do HelpDesk] --> API
-    subgraph API[Aplicação HelpDesk · um processo]
-        Auth[auth]
-        Usuarios[usuarios]
-        Inventario[inventario]
-        Chamados[chamados]
-        Notificacoes[notificacoes]
-        Auth -->|confere a senha| Usuarios
-        Chamados -->|chamada de função| Usuarios
-        Chamados -->|chamada de função| Inventario
-        Chamados -->|chamada de função| Notificacoes
-    end
-    API --> BD[(Banco único)]
+    Tela[Tela do HelpDesk] --> Gateway[API Gateway :8000]
+    Gateway -->|/auth, /usuarios| SU[Serviço de Usuários]
+    Gateway -->|/ativos| SI[Serviço de Inventário]
+    Gateway -->|/chamados, /notificacoes| SC[Serviço de Chamados]
+    SC -->|HTTP + token| SU
+    SC -->|HTTP + token| SI
+    SU --> BU[(Banco de usuários)]
+    SI --> BI[(Banco de inventário)]
+    SC --> BC[(Banco de chamados e notificações)]
 ```
 
+| Serviço | Responsabilidade | Banco |
+|---|---|---|
+| **gateway** | Único ponto de entrada (porta 8000). Serve a tela e encaminha cada rota ao serviço dono dela. Sem banco e sem regra de negócio. | nenhum |
+| **usuarios** | Cadastro de usuários e login. É o único que **emite** tokens JWT. | próprio (SQLite, volume `dados_usuarios`) |
+| **inventario** | Equipamentos (ativos). | próprio (SQLite, volume `dados_inventario`) |
+| **chamados** | Chamados, comentários, SLA, painel e notificações. Chama Usuários e Inventário por HTTP. | próprio (SQLite, volume `dados_chamados`) |
+
+Roteamento do gateway:
+
+| Rota | Serviço |
+|---|---|
+| `/auth/*`, `/usuarios/*` | usuarios |
+| `/ativos/*` | inventario |
+| `/chamados/*`, `/notificacoes/*` | chamados |
+| `/` (tela: `index.html`, `app.js`, `estilo.css`) | servida pelo próprio gateway |
+
+## Como rodar
+
+Pré-requisito: Docker com Docker Compose.
+
+1. Copie o arquivo de configuração e defina o segredo dos tokens:
+
+   ```
+   copy .env.example .env
+   ```
+
+   Gere um segredo de 64 caracteres e coloque na linha `JWT_SEGREDO=` do `.env` (sem aspas e sem espaços). No PowerShell:
+
+   ```
+   $b = New-Object byte[] 32
+   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+   ($b | ForEach-Object { $_.ToString('x2') }) -join ''
+   ```
+
+   O `.env` **nunca** vai para o GitHub.
+
+2. Suba tudo com um comando:
+
+   ```
+   docker compose up --build
+   ```
+
+   Para rodar em segundo plano, use `docker compose up --build -d` e confira com `docker compose ps`. Devem aparecer 4 contêineres no ar, e só o `gateway` publica porta (`127.0.0.1:8000`).
+
+3. Abra <http://127.0.0.1:8000>.
+
+Para parar: `docker compose down`.
+
+### Contas de acesso (dados de exemplo)
+
+Senha de todas: `Helpdesk2026`
+
+| E-mail | Perfil | Para que usar |
+|---|---|---|
+| admin@empresa.com | administrador | tudo, inclusive cadastrar usuários |
+| carla@empresa.com | técnica | fluxo completo (atribuir, mudar status) |
+| diego@empresa.com | técnico | o mesmo que a Carla |
+| ana@empresa.com | solicitante | ver as permissões (só vê os próprios chamados) |
+| bruno@empresa.com | solicitante | o mesmo que a Ana (ela não vê os chamados dele) |
+
+As contas só são criadas quando o sistema sobe com `DADOS_EXEMPLO=1` (o padrão), na primeira vez, com o banco vazio. Servem só para aula.
+
+## Decisões tomadas
+
+1. **Um banco por serviço.** Cada serviço tem o seu SQLite em um volume próprio. Nenhum lê ou grava no banco de outro.
+2. **Chaves estrangeiras entre serviços deixaram de existir.** Em `chamados`, `solicitante_id`, `tecnico_id`, `ativo_id` e `autor_id` agora são números simples. O Chamados guarda só o id e pergunta ao serviço dono quando precisa dos dados. A única chave estrangeira que sobrou (`comentarios.chamado_id`) é dentro do mesmo serviço.
+3. **Comunicação por HTTP com `httpx`, timeout de 3 segundos.** Ao abrir um chamado com equipamento, o Chamados faz `GET /ativos/{id}` no Inventário. Ao atribuir, ele consulta `GET /usuarios?perfil=tecnico` no Usuários e confere se o id está na lista. Essa rota já existia e confere existência e perfil em uma chamada só, então não foi preciso criar `GET /usuarios/{id}`.
+4. **Tratamento de falhas.** Se o outro serviço cair, demorar ou responder com erro, o Chamados devolve **503** com mensagem clara. Se o equipamento não existir, devolve **404**. O gateway também devolve 503 se o serviço de destino não responder.
+5. **Token validado em cada serviço, sem consultar o banco de usuários.** Só o Usuários emite tokens. Inventário e Chamados só conferem a assinatura com o `JWT_SEGREDO` compartilhado (e leem `id` e `perfil` de dentro do token). Chamados repassa o token do usuário nas chamadas aos outros serviços.
+6. **Segredo compartilhado explícito.** Com `JWT_SEGREDO` vazio, cada serviço gerava um segredo aleatório diferente e o token de um era recusado pelo outro (401). O segredo agora vem do `.env`, nunca do código.
+7. **Permissões por perfil mantidas.** O solicitante só vê, comenta e fecha os próprios chamados; técnico e admin veem todos, atribuem e mudam o status. SLA e transições de status continuam iguais às do monólito.
+8. **Só o gateway fica exposto.** Os três serviços internos não publicam porta: só se falam pela rede interna do Docker, pelo nome (`http://usuarios:8000`).
+9. **IP real no limite de tentativas de login.** O gateway repassa o `X-Forwarded-For` e o Usuários confia nele (`FORWARDED_ALLOW_IPS`). Sem isso, todas as requisições chegariam com o IP do gateway e o limite bloquearia todos os usuários juntos.
+10. **Contêineres endurecidos.** `read_only`, `cap_drop: ALL`, `no-new-privileges` e usuário sem privilégios, como no monólito.
+11. **Notificações ficaram dentro do Chamados.** Separá-las com fila de eventos é o bônus, que não foi feito. Os pontos de troca estão marcados no código com o comentário `# vira evento ... (bônus)`.
+
+## O que mudou em relação ao monólito
+
+**Ficou melhor**
+- Cada serviço pode ser alterado, testado e publicado sozinho.
+- Uma falha fica isolada: com o Inventário parado, a lista de chamados e a abertura de chamados sem equipamento continuam funcionando.
+- Os serviços internos não ficam acessíveis de fora.
+
+**Ficou mais difícil**
+- Toda chamada entre serviços passa pela rede e pode demorar ou falhar, então é preciso timeout e tratamento de erro.
+- Não há mais chave estrangeira nem transação entre serviços. Os ids de exemplo (usuários e equipamentos) precisam ficar combinados entre os serviços.
+- O segredo dos tokens precisa ser configurado de forma explícita e igual em todos.
+- Se um usuário for desativado, o token dele continua valendo até expirar (60 minutos), porque os outros serviços só confiam na assinatura.
+- O gateway é um ponto único de falha.
+
+## Testando a falha de um serviço
+
 ```
-app/
-├── main.py            # junta os módulos e sobe a aplicação
-├── config.py          # configurações (variáveis de ambiente)
-├── database.py        # conexão com o banco único
-├── seguranca_http.py  # cabeçalhos de segurança e limite de tamanho
-├── erros.py           # erros de negócio
-├── dados_exemplo.py   # dados iniciais (só para aula)
-├── web/               # tela: index.html, app.js, estilo.css
-├── auth/              # senhas (scrypt), tokens JWT, login, limite de tentativas
-├── usuarios/          # modelos, esquemas, repositorio, servico (público), rotas
-├── inventario/
-├── chamados/          # depende de usuarios, inventario e notificacoes
-└── notificacoes/
+docker compose stop inventario
 ```
 
-Em `app/chamados/servico.py`, os comentários `# vira chamada HTTP` e `# vira evento` marcam
-os pontos que mudam quando o sistema for separado.
+- A lista de chamados continua funcionando (200).
+- Abrir um chamado **com** equipamento devolve **503** em cerca de 3 segundos, com a mensagem de que o serviço de Inventário está indisponível.
+- Abrir um chamado **sem** equipamento continua funcionando (201).
 
-## Rotas principais
+```
+docker compose start inventario
+```
 
-Todas exigem login, exceto `/auth/login` e `/saude`.
+## Estrutura do repositório
 
-| Método | Rota | O que faz | Quem pode |
-|---|---|---|---|
-| POST | `/auth/login` | Entra e recebe o token | Todos |
-| GET | `/auth/eu` | Dados de quem está logado | Logado |
-| POST | `/usuarios` | Cria usuário | Admin |
-| GET | `/usuarios` | Lista usuários (sem e-mail) | Logado |
-| POST / GET | `/ativos` | Cria e lista equipamentos | Técnico e admin / logado |
-| POST | `/chamados` | Abre chamado em nome de quem está logado | Logado |
-| GET | `/chamados` | Lista chamados | Logado (solicitante vê só os seus) |
-| GET | `/chamados/painel` | Totais por status e atrasados | Logado |
-| PATCH | `/chamados/{id}/atribuir` | Atribui a um técnico | Técnico e admin |
-| PATCH | `/chamados/{id}/status` | Muda o status | Técnico e admin (solicitante: fechar ou reabrir) |
-| POST | `/chamados/{id}/comentarios` | Comenta no chamado | Envolvidos |
-| GET | `/notificacoes` | Minhas notificações | Logado |
+```
+docker-compose.yml        # gateway + usuarios + inventario + chamados
+.env.example              # modelo de configuração (o .env real não vai para o GitHub)
+servicos/
+  gateway/                # API Gateway (FastAPI + httpx) e a tela em app/web
+  usuarios/               # login, emissão de tokens e cadastro de usuários
+  inventario/             # equipamentos
+  chamados/               # chamados, comentários, SLA, painel e notificações
+app/, Dockerfile, ...     # código original do monólito, mantido como referência (não usado pelo compose)
+```
+
+## Histórico
+
+O trabalho foi feito em etapas, uma por commit: Usuários, Inventário, Chamados e, por fim, o API Gateway com o fechamento das portas dos serviços.
+
+## Limitações conhecidas
+
+- Bônus não implementados: serviço de Notificações com fila de eventos, testes por serviço no GitHub Actions e rota de saúde em todos os serviços.
