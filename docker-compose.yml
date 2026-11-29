@@ -1,15 +1,16 @@
 services:
-  helpdesk:
-    build: .
+  gateway:
+    build: ./servicos/gateway
     ports:
       - "127.0.0.1:8000:8000"
-    env_file:
-      - path: .env
-        required: false
     environment:
-      DADOS_EXEMPLO: ${DADOS_EXEMPLO:-1}
-    volumes:
-      - dados:/dados
+      USUARIOS_URL: http://usuarios:8000
+      INVENTARIO_URL: http://inventario:8000
+      CHAMADOS_URL: http://chamados:8000
+    depends_on:
+      - usuarios
+      - inventario
+      - chamados
     read_only: true
     tmpfs:
       - /tmp
@@ -20,13 +21,12 @@ services:
 
   usuarios:
     build: ./servicos/usuarios
-    ports:
-      - "127.0.0.1:8001:8000"   # TEMPORARIO: so para testar
     env_file:
       - path: .env
         required: false
     environment:
       DADOS_EXEMPLO: ${DADOS_EXEMPLO:-1}
+      FORWARDED_ALLOW_IPS: "*"   # confia no IP repassado pelo gateway (limite de tentativas de login)
     volumes:
       - dados_usuarios:/dados
     read_only: true
@@ -39,8 +39,6 @@ services:
 
   inventario:
     build: ./servicos/inventario
-    ports:
-      - "127.0.0.1:8002:8000"   # TEMPORARIO: so para testar
     env_file:
       - path: .env
         required: false
@@ -58,8 +56,6 @@ services:
 
   chamados:
     build: ./servicos/chamados
-    ports:
-      - "127.0.0.1:8003:8000"   # TEMPORARIO: so para testar
     env_file:
       - path: .env
         required: false
@@ -78,7 +74,6 @@ services:
       - ALL
 
 volumes:
-  dados:
   dados_usuarios:
   dados_inventario:
   dados_chamados:
