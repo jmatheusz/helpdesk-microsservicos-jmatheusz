@@ -21,7 +21,7 @@ services:
   usuarios:
     build: ./servicos/usuarios
     ports:
-      - "127.0.0.1:8001:8000"   # TEMPORARIO: so para testar, sai quando o gateway existir
+      - "127.0.0.1:8001:8000"   # TEMPORARIO: so para testar
     env_file:
       - path: .env
         required: false
@@ -37,6 +37,26 @@ services:
     cap_drop:
       - ALL
 
+  inventario:
+    build: ./servicos/inventario
+    ports:
+      - "127.0.0.1:8002:8000"   # TEMPORARIO: so para testar
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DADOS_EXEMPLO: ${DADOS_EXEMPLO:-1}
+    volumes:
+      - dados_inventario:/dados
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
   dados:
   dados_usuarios:
+  dados_inventario:
