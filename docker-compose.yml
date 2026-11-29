@@ -56,7 +56,29 @@ services:
     cap_drop:
       - ALL
 
+  chamados:
+    build: ./servicos/chamados
+    ports:
+      - "127.0.0.1:8003:8000"   # TEMPORARIO: so para testar
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DADOS_EXEMPLO: ${DADOS_EXEMPLO:-1}
+      USUARIOS_URL: http://usuarios:8000
+      INVENTARIO_URL: http://inventario:8000
+    volumes:
+      - dados_chamados:/dados
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
   dados:
   dados_usuarios:
   dados_inventario:
+  dados_chamados:
