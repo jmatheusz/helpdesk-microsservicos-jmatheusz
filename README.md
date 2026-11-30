@@ -1,6 +1,6 @@
 # HelpDesk TI em microsserviços
 
-> **Vídeo de demonstração:** COLE-AQUI-O-LINK-DO-VIDEO
+> **Vídeo de demonstração:** https://youtu.be/BVNLW5MTWPQ
 
 Sistema de chamados de TI. Este repositório é a versão em **microsserviços** do HelpDesk, que antes era um monólito (uma aplicação, um banco, uma implantação). Trabalho da disciplina de Arquitetura de Software (Prof. Filipe Cavalcante), conforme o [DESAFIO.md](DESAFIO.md).
 
